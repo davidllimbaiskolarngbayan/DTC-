@@ -43,13 +43,13 @@ class Standard implements DtcMarket
             'promo.assisted_person' => ['required_if:validpromo,1', 'string', 'max:100'],
             'promo.confirm' => ['required_if:validpromo,1', 'in:Yes,yes,1,true'],
             'promo.terms' => ['required_if:validpromo,1', 'in:Yes,yes,1,true'],
-            'invoice' => ['required_if:validpromo,1', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'invoice' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
         ];
     }
 
     public function updateRules(int $id, ?string $currentCardNo = null): array
     {
-        $rules = Arr::except($this->rules(), ['tnc', 'is_dtc', 'subscribe']);
+        $rules = Arr::except($this->rules(), ['tnc', 'is_dtc', 'subscribe', 'invoice']);
         $cardNoRules = ['required', 'string', 'max:64', 'alpha_dash', "unique:dtc_users,dtc_card_no,{$id}"];
         if (config('dtc.require_dtc_code')) {
             $currentCardNo = strtoupper(trim((string) $currentCardNo));

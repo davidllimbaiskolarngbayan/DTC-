@@ -40,6 +40,7 @@ class DtcRegisterTest extends TestCase
             'mileage' => 45000,
             'tnc' => 1,
             'subscribe' => 1,
+            'invoice' => UploadedFile::fake()->create('invoice.pdf', 100, 'application/pdf'),
         ], $overrides);
     }
 
@@ -49,7 +50,16 @@ class DtcRegisterTest extends TestCase
             $data['idempotency_key'] = (string) \Illuminate\Support\Str::uuid();
         }
 
-        return $this->withHeaders(['X-DTC-Key' => $key, 'Accept' => 'application/json'])->postJson($uri, $data);
+        $request = $this->withHeaders(['X-DTC-Key' => $key, 'Accept' => 'application/json']);
+
+        // Registration is multipart (it carries the invoice file); everything else is JSON.
+        return $uri === '/api/register' ? $request->post($uri, $data) : $request->postJson($uri, $data);
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
     }
 
     public function test_delete_soft_deletes_registration_and_requires_admin_authentication(): void
@@ -117,43 +127,39 @@ class DtcRegisterTest extends TestCase
     public function test_register_saves_promo_data_and_invoice_and_shows_promo_on_registrant_view(): void
     {
         Mail::fake();
-        Storage::fake('local');
 
-        $this->withHeaders(['X-DTC-Key' => 'test-key', 'Accept' => 'application/json'])
-            ->post('/api/register', $this->payload([
-                'validpromo' => 1,
-                'promo' => [
-                    'promo' => 'eFuel Voucher',
-                    'assisted_person' => 'David',
-                    'confirm' => 'Yes',
-                    'terms' => 'Yes',
-                ],
-                'invoice' => UploadedFile::fake()->create('invoice.pdf', 100, 'application/pdf'),
-            ]))
-            ->assertCreated();
+        $this->api('/api/register', $this->payload([
+            'validpromo' => 1,
+            'promo' => [
+                'promo' => 'Voucher',
+                'assisted_person' => 'David',
+                'confirm' => 'Yes',
+                'terms' => 'Yes',
+            ],
+        ]))->assertCreated();
 
         $registrant = Dtc::firstOrFail();
         $this->assertDatabaseHas('dtc_promo', [
             'user_id' => $registrant->id,
             'promo_key' => 'promo',
-            'promo_value' => 'eFuel Voucher',
+            'promo_value' => 'Voucher',
         ]);
         $this->assertDatabaseHas('dtc_promo', [
             'user_id' => $registrant->id,
             'promo_key' => 'assisted_person',
             'promo_value' => 'David',
         ]);
-        $invoicePath = $registrant->promos()->where('promo_key', 'invoice')->value('promo_value');
-        $this->assertNotNull($invoicePath);
-        Storage::disk('local')->assertExists($invoicePath);
+        $this->assertDatabaseMissing('dtc_promo', ['user_id' => $registrant->id, 'promo_key' => 'invoice']);
+        $this->assertNotNull($registrant->invoice_path);
+        Storage::disk('local')->assertExists($registrant->invoice_path);
         $this->assertFalse(Schema::hasColumn('dtc_promo', 'locale'));
 
-        $showResponse = $this->actingAs(User::factory()->create(['role' => 'admin']))
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
             ->get(route('dtc.show', $registrant))
             ->assertOk()
             ->assertSee('View Invoice')
             ->assertSee('Promo')
-            ->assertSee('eFuel Voucher')
+            ->assertSee('Voucher')
             ->assertSee('Assisted Person')
             ->assertSee('David')
             ->assertDontSee('<td>Term</td>', false)
@@ -161,18 +167,43 @@ class DtcRegisterTest extends TestCase
             ->assertSee('Confirm')
             ->assertSee('Terms')
             ->assertSee('data-toggle="modal"', false)
-            ->assertSee('data-target="#dtcPromoInvoiceModal"', false)
-            ->assertSee('id="dtcPromoInvoiceFrame"', false)
+            ->assertSee('data-target="#dtcInvoiceModal"', false)
+            ->assertSee('id="dtcInvoiceFrame"', false)
             ->assertDontSee('target="_blank"', false);
 
-        $content = $showResponse->getContent();
-        $termsPosition = strpos($content, '<td>Terms</td>');
-        $invoicePosition = strpos($content, '<td>Invoice</td>');
-        $this->assertNotFalse($termsPosition);
-        $this->assertNotFalse($invoicePosition);
-        $this->assertGreaterThan($termsPosition, $invoicePosition);
+        $this->get(route('dtc.invoice', $registrant))->assertOk();
+    }
 
-        $this->get(route('dtc.promo-invoice', $registrant))->assertOk();
+    public function test_register_requires_invoice_and_stores_it_without_promo(): void
+    {
+        Mail::fake();
+
+        $this->api('/api/register', $this->payload(['invoice' => null]))
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonStructure(['message' => ['invoice']]);
+        $this->assertSame(0, Dtc::count());
+
+        $this->api('/api/register', $this->payload([
+            'invoice' => UploadedFile::fake()->create('receipt.txt', 10, 'text/plain'),
+        ]))->assertStatus(422)->assertJsonStructure(['message' => ['invoice']]);
+
+        $this->api('/api/register', $this->payload())->assertCreated();
+
+        $registrant = Dtc::firstOrFail();
+        $this->assertStringStartsWith('private/dtc-invoices/'.$registrant->id.'/', $registrant->invoice_path);
+        Storage::disk('local')->assertExists($registrant->invoice_path);
+        $this->assertSame(0, $registrant->promos()->count());
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('dtc.show', $registrant))
+            ->assertOk()
+            ->assertSee('View Invoice')
+            ->assertDontSee('Assisted Person');
+
+        $this->get(route('dtc.invoice', $registrant))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
     }
 
     public function test_register_rejects_invalid_input_and_duplicates(): void

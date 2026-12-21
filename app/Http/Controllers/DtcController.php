@@ -67,9 +67,9 @@ class DtcController extends Controller
         ]);
     }
 
-    public function downloadPromoInvoice(Dtc $dtc)
+    public function downloadInvoice(Dtc $dtc)
     {
-        $path = $dtc->promos()->where('promo_key', 'invoice')->value('promo_value');
+        $path = $dtc->invoice_path;
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         $mimeType = Storage::disk('local')->mimeType($path);

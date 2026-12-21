@@ -6,6 +6,8 @@ use App\Models\DtcCode;
 use App\Models\User;
 use App\Models\Dtc;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class DtcCodesTest extends TestCase
@@ -14,16 +16,22 @@ class DtcCodesTest extends TestCase
 
     private function api(string $method, string $uri, array $data = [])
     {
-        return $this->withHeaders(['X-DTC-Key' => 'test-key', 'Accept' => 'application/json'])->json($method, $uri, $data);
+        $request = $this->withHeaders(['X-DTC-Key' => 'test-key', 'Accept' => 'application/json']);
+
+        // Registration is multipart (it carries the invoice file); everything else is JSON.
+        return $uri === '/api/register' ? $request->post($uri, $data) : $request->json($method, $uri, $data);
     }
 
     private function registration(string $card): array
     {
+        Storage::fake('local');
+
         return [
             'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.com', 'contact_no' => '0917123456', 'vehicle_reg_id' => 'ABC123',
             'tyre' => 'Eagle F1', 'quantity' => 4, 'date_of_purchase' => now()->subDay()->toDateString(),
             'find_retailer' => 'Main Store', 'dtc_card_no' => $card, 'tnc' => 1,
             'brand' => 'Toyota', 'model' => 'Vios', 'tyre_size' => '205/55', 'rim_size' => 'R16', 'state' => 'Metro', 'mileage' => 45000,
+            'invoice' => UploadedFile::fake()->create('invoice.pdf', 100, 'application/pdf'),
         ];
     }
 

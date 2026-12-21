@@ -104,6 +104,14 @@ class DtcRegisterController extends Controller
                 $record = (new Dtc)->createUser($user);
                 DtcCode::where('code', $record->dtc_card_no)->update(['is_use' => true]);
 
+                // Every registration carries its sales invoice; it is kept on the private disk.
+                $invoicePath = $request->file('invoice')->store('private/dtc-invoices/'.$record->id, 'local');
+                if (! $invoicePath) {
+                    throw new \RuntimeException('Unable to save the registration invoice.');
+                }
+                $record->invoice_path = $invoicePath;
+                $record->save();
+
                 if ($request->boolean('validpromo')) {
                     $promo = $validated['promo'];
                     $promoData = [
@@ -112,13 +120,6 @@ class DtcRegisterController extends Controller
                         'confirm' => $promo['confirm'],
                         'terms' => $promo['terms'],
                     ];
-
-                    $invoice = $request->file('invoice');
-                    $invoicePath = $invoice->store('private/dtc-promos/'.$record->id, 'local');
-                    if (! $invoicePath) {
-                        throw new \RuntimeException('Unable to save the promotion invoice.');
-                    }
-                    $promoData['invoice'] = $invoicePath;
 
                     foreach ($promoData as $key => $value) {
                         $record->promos()->create([
@@ -132,7 +133,7 @@ class DtcRegisterController extends Controller
             });
         } catch (Throwable $exception) {
             if ($invoicePath && ! Storage::disk('local')->delete($invoicePath)) {
-                Log::error('Promo invoice could not be removed after registration failure', [
+                Log::error('Registration invoice could not be removed after registration failure', [
                     'path' => $invoicePath,
                 ]);
             }
