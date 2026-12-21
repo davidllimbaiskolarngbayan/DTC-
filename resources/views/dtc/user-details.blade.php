@@ -37,6 +37,22 @@
                 <tr><td>State</td><td>{{ $user->state }}</td></tr>
                 <tr><td>DTC Code</td><td>{{ $user->dtc_card_no }}</td></tr>
                 <tr><td>Subscribe</td><td>{{ $user->subscribe ? 'Yes' : 'No' }}</td></tr>
+                <tr>
+                    <td>Invoice</td>
+                    <td>
+                        @if ($user->hasInvoice())
+                            <button
+                                type="button"
+                                class="btn btn-action dtc-invoice-button"
+                                data-toggle="modal"
+                                data-target="#dtcInvoiceModal"
+                                data-invoice-url="{{ route('dtc.invoice', $user) }}"
+                            >View Invoice</button>
+                        @else
+                            <span class="text-muted">Not uploaded</span>
+                        @endif
+                    </td>
+                </tr>
             </table>
         </div>
     </div>
@@ -55,20 +71,6 @@
                     @endif
                     @if ($terms = $user->promos->firstWhere('promo_key', 'terms'))
                         <tr><td>Terms</td><td>{{ $terms->promo_value }}</td></tr>
-                    @endif
-                    @if ($invoice = $user->promos->firstWhere('promo_key', 'invoice'))
-                        <tr>
-                            <td>Invoice</td>
-                            <td>
-                                <button
-                                    type="button"
-                                    class="btn btn-action dtc-promo-invoice-button"
-                                    data-toggle="modal"
-                                    data-target="#dtcPromoInvoiceModal"
-                                    data-invoice-url="{{ route('dtc.promo-invoice', $user) }}"
-                                >View Invoice</button>
-                            </td>
-                        </tr>
                     @endif
                 </tbody>
             </table>
@@ -114,16 +116,16 @@
     <br><br>
 </div>
 
-@if ($user->promos->firstWhere('promo_key', 'invoice'))
-    <div class="modal fade dtc-promo-invoice-modal" id="dtcPromoInvoiceModal" tabindex="-1" role="dialog" aria-labelledby="dtcPromoInvoiceTitle">
+@if ($user->hasInvoice())
+    <div class="modal fade dtc-invoice-modal" id="dtcInvoiceModal" tabindex="-1" role="dialog" aria-labelledby="dtcInvoiceTitle">
         <div class="modal-dialog modal-lg" role="document">
             <div class="modal-content">
                 <div class="modal-header">
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                    <h4 class="modal-title" id="dtcPromoInvoiceTitle">Promotion invoice</h4>
+                    <h4 class="modal-title" id="dtcInvoiceTitle">Sales invoice</h4>
                 </div>
                 <div class="modal-body">
-                    <iframe id="dtcPromoInvoiceFrame" title="Promotion invoice preview" src="about:blank"></iframe>
+                    <iframe id="dtcInvoiceFrame" title="Invoice preview" src="about:blank"></iframe>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-action" data-dismiss="modal">Close</button>
@@ -196,11 +198,11 @@
         color: #101c2d;
         font-weight: 500;
     }
-    .dtc-promo-invoice-modal .modal-body {
+    .dtc-invoice-modal .modal-body {
         padding: 0;
         background: #f2f4f7;
     }
-    .dtc-promo-invoice-modal iframe {
+    .dtc-invoice-modal iframe {
         display: block;
         width: 100%;
         height: 75vh;
@@ -212,10 +214,10 @@
         .dtc-promo-details-table > tbody > tr > td:first-child {
             width: 36%;
         }
-        .dtc-promo-invoice-modal .modal-dialog {
+        .dtc-invoice-modal .modal-dialog {
             margin: 10px;
         }
-        .dtc-promo-invoice-modal iframe {
+        .dtc-invoice-modal iframe {
             height: 70vh;
         }
     }
@@ -224,13 +226,13 @@
 
 @push('scripts')
 <script>
-    $('#dtcPromoInvoiceModal')
+    $('#dtcInvoiceModal')
         .on('show.bs.modal', function (event) {
             var url = $(event.relatedTarget).data('invoice-url');
-            $('#dtcPromoInvoiceFrame').attr('src', url);
+            $('#dtcInvoiceFrame').attr('src', url);
         })
         .on('hidden.bs.modal', function () {
-            $('#dtcPromoInvoiceFrame').attr('src', 'about:blank');
+            $('#dtcInvoiceFrame').attr('src', 'about:blank');
         });
 </script>
 @endpush

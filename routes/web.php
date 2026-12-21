@@ -43,7 +43,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [DtcController::class, 'lists'])->name('dtc.lists');
         Route::get('{dtc}/claims/create', [ClaimController::class, 'create'])->name('claims.create');
         Route::post('{dtc}/claims', [ClaimController::class, 'store'])->name('claims.store');
-        Route::get('{dtc}/promo-invoice', [DtcController::class, 'downloadPromoInvoice'])->name('dtc.promo-invoice');
+        Route::get('{dtc}/invoice', [DtcController::class, 'downloadInvoice'])->name('dtc.invoice');
         Route::get('{dtc}', [DtcController::class, 'show'])->name('dtc.show');
     });
     Route::post('dtc/export/user', [DtcController::class, 'downloadDtc'])->name('dtc.export');
