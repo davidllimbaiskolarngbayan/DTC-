@@ -32,7 +32,9 @@ return [
 
         'local' => [
             'driver' => 'local',
-            'root' => storage_path('app'),
+            // Point FILESYSTEM_LOCAL_ROOT outside the deploy directory on hosts that replace it on every
+            // release (e.g. Azure App Service zip deploy) so promo invoices survive deployments.
+            'root' => env('FILESYSTEM_LOCAL_ROOT', storage_path('app')),
             'throw' => false,
         ],
 
