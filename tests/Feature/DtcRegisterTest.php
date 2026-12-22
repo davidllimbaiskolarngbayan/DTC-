@@ -199,11 +199,19 @@ class DtcRegisterTest extends TestCase
             ->get(route('dtc.show', $registrant))
             ->assertOk()
             ->assertSee('View Invoice')
+            ->assertSee('data-invoice-kind="pdf"', false)
             ->assertDontSee('Assisted Person');
 
         $this->get(route('dtc.invoice', $registrant))
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
+
+        // Image invoices are previewed inline (scaled to fit) rather than in the PDF frame.
+        $registrant->forceFill(['invoice_path' => 'private/dtc-invoices/'.$registrant->id.'/scan.JPG'])->save();
+        $this->get(route('dtc.show', $registrant))
+            ->assertOk()
+            ->assertSee('data-invoice-kind="image"', false)
+            ->assertSee('id="dtcInvoiceImage"', false);
     }
 
     public function test_register_rejects_invalid_input_and_duplicates(): void
