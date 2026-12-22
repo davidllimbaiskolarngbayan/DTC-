@@ -191,7 +191,7 @@ class DtcRegisterTest extends TestCase
         $this->api('/api/register', $this->payload())->assertCreated();
 
         $registrant = Dtc::firstOrFail();
-        $this->assertStringStartsWith('private/dtc-invoices/'.$registrant->id.'/', $registrant->invoice_path);
+        $this->assertSame('private/dtc-invoices/'.$registrant->id.'/AB123CD-DTC-0001.pdf', $registrant->invoice_path);
         Storage::disk('local')->assertExists($registrant->invoice_path);
         $this->assertSame(0, $registrant->promos()->count());
 
