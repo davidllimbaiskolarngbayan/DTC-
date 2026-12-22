@@ -117,6 +117,11 @@ class Dtc extends Model
         return (string) $this->invoice_path !== '';
     }
 
+    public function invoiceIsImage(): bool
+    {
+        return in_array(strtolower(pathinfo((string) $this->invoice_path, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png'], true);
+    }
+
     public function maskedVehicleRegId(): string
     {
         $plate = static::normalizeVehicleRegId($this->vehicle_reg_id);

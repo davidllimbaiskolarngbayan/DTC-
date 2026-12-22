@@ -47,6 +47,7 @@
                                 data-toggle="modal"
                                 data-target="#dtcInvoiceModal"
                                 data-invoice-url="{{ route('dtc.invoice', $user) }}"
+                                data-invoice-kind="{{ $user->invoiceIsImage() ? 'image' : 'pdf' }}"
                             >View Invoice</button>
                         @else
                             <span class="text-muted">Not uploaded</span>
@@ -117,7 +118,7 @@
 </div>
 
 @if ($user->hasInvoice())
-    <div class="modal fade dtc-invoice-modal" id="dtcInvoiceModal" tabindex="-1" role="dialog" aria-labelledby="dtcInvoiceTitle">
+    <div class="modal fade dtc-invoice-modal" id="dtcInvoiceModal" data-kind="pdf" tabindex="-1" role="dialog" aria-labelledby="dtcInvoiceTitle">
         <div class="modal-dialog modal-lg" role="document">
             <div class="modal-content">
                 <div class="modal-header">
@@ -125,7 +126,8 @@
                     <h4 class="modal-title" id="dtcInvoiceTitle">Sales invoice</h4>
                 </div>
                 <div class="modal-body">
-                    <iframe id="dtcInvoiceFrame" title="Invoice preview" src="about:blank"></iframe>
+                    <img id="dtcInvoiceImage" alt="Invoice preview" src="" hidden>
+                    <iframe id="dtcInvoiceFrame" title="Invoice preview" src="about:blank" hidden></iframe>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-action" data-dismiss="modal">Close</button>
@@ -198,14 +200,49 @@
         color: #101c2d;
         font-weight: 500;
     }
+    /* The dialog hugs its content: large invoices scale down to the viewport, small ones stay at
+       their natural size instead of floating in a fixed-height frame. */
+    .dtc-invoice-modal {
+        text-align: center;
+    }
+    .dtc-invoice-modal:before {
+        content: '';
+        display: inline-block;
+        height: 100%;
+        vertical-align: middle;
+        margin-right: -4px;
+    }
+    .dtc-invoice-modal .modal-dialog {
+        display: inline-block;
+        width: auto;
+        min-width: 320px;
+        max-width: calc(100vw - 40px);
+        margin: 20px 0;
+        text-align: left;
+        vertical-align: middle;
+    }
+    .dtc-invoice-modal[data-kind="pdf"] .modal-dialog {
+        width: calc(100vw - 40px);
+        max-width: 1100px;
+    }
     .dtc-invoice-modal .modal-body {
         padding: 0;
         background: #f2f4f7;
+        text-align: center;
+        line-height: 0;
+    }
+    .dtc-invoice-modal img {
+        display: inline-block;
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: calc(100vh - 170px);
+        background: #fff;
     }
     .dtc-invoice-modal iframe {
         display: block;
         width: 100%;
-        height: 75vh;
+        height: calc(100vh - 170px);
         max-height: 850px;
         border: 0;
         background: #fff;
@@ -215,10 +252,18 @@
             width: 36%;
         }
         .dtc-invoice-modal .modal-dialog {
-            margin: 10px;
+            margin: 10px 0;
+            max-width: calc(100vw - 20px);
+        }
+        .dtc-invoice-modal[data-kind="pdf"] .modal-dialog {
+            width: calc(100vw - 20px);
+        }
+        .dtc-invoice-modal img,
+        .dtc-invoice-modal iframe {
+            max-height: calc(100vh - 140px);
         }
         .dtc-invoice-modal iframe {
-            height: 70vh;
+            height: calc(100vh - 140px);
         }
     }
 </style>
@@ -228,11 +273,22 @@
 <script>
     $('#dtcInvoiceModal')
         .on('show.bs.modal', function (event) {
-            var url = $(event.relatedTarget).data('invoice-url');
-            $('#dtcInvoiceFrame').attr('src', url);
+            var button = $(event.relatedTarget);
+            var url = button.data('invoice-url');
+            var kind = button.data('invoice-kind') === 'image' ? 'image' : 'pdf';
+
+            $(this).attr('data-kind', kind);
+            if (kind === 'image') {
+                $('#dtcInvoiceFrame').prop('hidden', true).attr('src', 'about:blank');
+                $('#dtcInvoiceImage').prop('hidden', false).attr('src', url);
+            } else {
+                $('#dtcInvoiceImage').prop('hidden', true).attr('src', '');
+                $('#dtcInvoiceFrame').prop('hidden', false).attr('src', url);
+            }
         })
         .on('hidden.bs.modal', function () {
             $('#dtcInvoiceFrame').attr('src', 'about:blank');
+            $('#dtcInvoiceImage').attr('src', '');
         });
 </script>
 @endpush
