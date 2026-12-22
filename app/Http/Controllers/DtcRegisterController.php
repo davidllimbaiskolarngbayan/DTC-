@@ -105,8 +105,12 @@ class DtcRegisterController extends Controller
                 $record = (new Dtc)->createUser($user);
                 DtcCode::where('code', $record->dtc_card_no)->update(['is_use' => true]);
 
-                // Every registration carries its sales invoice; it is kept on the private uploads disk.
-                $invoicePath = $request->file('invoice')->store('private/dtc-invoices/'.$record->id, $uploadsDisk);
+                // Every registration carries its sales invoice; it is kept on the private uploads disk,
+                // named after the plate number and DTC Code so it is recognisable in storage.
+                $invoice = $request->file('invoice');
+                $invoiceName = Dtc::normalizeVehicleRegId($record->vehicle_reg_id).'-'.$record->dtc_card_no
+                    .'.'.($invoice->extension() ?: strtolower($invoice->getClientOriginalExtension()));
+                $invoicePath = $invoice->storeAs('private/dtc-invoices/'.$record->id, $invoiceName, $uploadsDisk);
                 if (! $invoicePath) {
                     throw new \RuntimeException('Unable to save the registration invoice.');
                 }
