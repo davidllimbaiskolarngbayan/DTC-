@@ -637,7 +637,7 @@ class ClaimController extends Controller
             'Previewed claim attachment '.$attachment->original_name.' for claim '.$claim->claim_number
         );
 
-        return response()->file(Storage::disk($attachment->disk)->path($attachment->path), [
+        return Storage::disk($attachment->disk)->response($attachment->path, null, [
             'Content-Type' => $mimeType,
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -645,12 +645,14 @@ class ClaimController extends Controller
 
     private function storeAttachments(Claim $claim, array $files): void
     {
+        $disk = (string) config('dtc.uploads_disk', 'local');
+
         foreach ($files as $file) {
             $extension = strtolower($file->getClientOriginalExtension());
             $path = $file->storeAs(
                 'private/claims/'.$claim->id,
                 Str::uuid().'.'.$extension,
-                'local'
+                $disk
             );
             if (! $path) {
                 throw new \RuntimeException('Unable to save the claim attachment.');
@@ -658,14 +660,14 @@ class ClaimController extends Controller
 
             try {
                 $claim->attachments()->create([
-                    'disk' => 'local',
+                    'disk' => $disk,
                     'path' => $path,
                     'original_name' => basename($file->getClientOriginalName()),
                     'mime_type' => $file->getMimeType(),
                     'size' => $file->getSize(),
                 ]);
             } catch (Throwable $exception) {
-                Storage::disk('local')->delete($path);
+                Storage::disk($disk)->delete($path);
                 throw $exception;
             }
         }

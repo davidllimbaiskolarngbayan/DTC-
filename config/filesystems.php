@@ -58,6 +58,14 @@ return [
             'throw' => false,
         ],
 
+        // Azure Blob Storage container (private). Used as DTC_UPLOADS_DISK in production.
+        'azure' => [
+            'driver' => 'azure-storage-blob',
+            'connection_string' => env('AZURE_STORAGE_CONNECTION_STRING'),
+            'container' => env('AZURE_STORAGE_CONTAINER', 'dtc-uploads'),
+            'throw' => false,
+        ],
+
     ],
 
     /*

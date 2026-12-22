@@ -11,4 +11,8 @@ return [
     // When true, a registration's DTC Code must be generated and unused.
     'require_dtc_code' => (bool) env('DTC_REQUIRE_DTC_CODE', false),
 
+    // Filesystem disk that holds registration invoices and claim attachments
+    // (e.g. "azure" in production so uploads live in Blob Storage, "local" in development).
+    'uploads_disk' => env('DTC_UPLOADS_DISK', 'local'),
+
 ];
