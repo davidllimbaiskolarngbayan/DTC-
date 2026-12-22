@@ -231,6 +231,10 @@
         text-align: center;
         line-height: 0;
     }
+    .dtc-invoice-modal img[hidden],
+    .dtc-invoice-modal iframe[hidden] {
+        display: none !important;
+    }
     .dtc-invoice-modal img {
         display: inline-block;
         width: auto;
