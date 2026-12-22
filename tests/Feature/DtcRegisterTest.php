@@ -214,6 +214,32 @@ class DtcRegisterTest extends TestCase
             ->assertSee('id="dtcInvoiceImage"', false);
     }
 
+    public function test_invoice_uses_the_configured_uploads_disk_and_falls_back_to_local_for_older_files(): void
+    {
+        Mail::fake();
+        Storage::fake('uploads');
+        config(['dtc.uploads_disk' => 'uploads']);
+
+        $this->api('/api/register', $this->payload())->assertCreated();
+        $registrant = Dtc::firstOrFail();
+
+        Storage::disk('uploads')->assertExists($registrant->invoice_path);
+        Storage::disk('local')->assertMissing($registrant->invoice_path);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('dtc.invoice', $registrant))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        // A registration whose invoice predates the uploads disk is still served from "local".
+        Storage::disk('local')->put('private/dtc-invoices/legacy/old.pdf', '%PDF-1.4 legacy');
+        $registrant->forceFill(['invoice_path' => 'private/dtc-invoices/legacy/old.pdf'])->save();
+        $this->get(route('dtc.invoice', $registrant))->assertOk();
+
+        $registrant->forceFill(['invoice_path' => 'private/dtc-invoices/legacy/missing.pdf'])->save();
+        $this->get(route('dtc.invoice', $registrant))->assertNotFound();
+    }
+
     public function test_register_rejects_invalid_input_and_duplicates(): void
     {
         $this->api('/api/register', $this->payload())->assertCreated();

@@ -99,13 +99,14 @@ class DtcRegisterController extends Controller
         }
 
         $invoicePath = null;
+        $uploadsDisk = (string) config('dtc.uploads_disk', 'local');
         try {
-            $record = DB::transaction(function () use ($request, $user, $validated, &$invoicePath) {
+            $record = DB::transaction(function () use ($request, $user, $validated, $uploadsDisk, &$invoicePath) {
                 $record = (new Dtc)->createUser($user);
                 DtcCode::where('code', $record->dtc_card_no)->update(['is_use' => true]);
 
-                // Every registration carries its sales invoice; it is kept on the private disk.
-                $invoicePath = $request->file('invoice')->store('private/dtc-invoices/'.$record->id, 'local');
+                // Every registration carries its sales invoice; it is kept on the private uploads disk.
+                $invoicePath = $request->file('invoice')->store('private/dtc-invoices/'.$record->id, $uploadsDisk);
                 if (! $invoicePath) {
                     throw new \RuntimeException('Unable to save the registration invoice.');
                 }
@@ -132,7 +133,7 @@ class DtcRegisterController extends Controller
                 return $record;
             });
         } catch (Throwable $exception) {
-            if ($invoicePath && ! Storage::disk('local')->delete($invoicePath)) {
+            if ($invoicePath && ! Storage::disk($uploadsDisk)->delete($invoicePath)) {
                 Log::error('Registration invoice could not be removed after registration failure', [
                     'path' => $invoicePath,
                 ]);
@@ -514,12 +515,14 @@ class DtcRegisterController extends Controller
 
     private function storeAttachments(Claim $claim, array $files): void
     {
+        $disk = (string) config('dtc.uploads_disk', 'local');
+
         foreach ($files as $file) {
             $extension = strtolower($file->getClientOriginalExtension());
             $path = $file->storeAs(
                 'private/claims/'.$claim->id,
                 Str::uuid().'.'.$extension,
-                'local'
+                $disk
             );
             if (! $path) {
                 throw new \RuntimeException('Unable to save the claim attachment.');
@@ -527,14 +530,14 @@ class DtcRegisterController extends Controller
 
             try {
                 $claim->attachments()->create([
-                    'disk' => 'local',
+                    'disk' => $disk,
                     'path' => $path,
                     'original_name' => basename($file->getClientOriginalName()),
                     'mime_type' => $file->getMimeType(),
                     'size' => $file->getSize(),
                 ]);
             } catch (Throwable $exception) {
-                Storage::disk('local')->delete($path);
+                Storage::disk($disk)->delete($path);
                 throw $exception;
             }
         }
