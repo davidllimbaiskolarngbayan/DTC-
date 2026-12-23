@@ -67,15 +67,20 @@ class DtcController extends Controller
         ]);
     }
 
-    public function downloadPromoInvoice(Dtc $dtc)
+    public function downloadInvoice(Dtc $dtc)
     {
-        $path = $dtc->promos()->where('promo_key', 'invoice')->value('promo_value');
-        abort_unless($path && Storage::disk('local')->exists($path), 404);
+        $path = (string) $dtc->invoice_path;
+        abort_unless($path !== '', 404);
 
-        $mimeType = Storage::disk('local')->mimeType($path);
+        // Invoices saved before the uploads disk was introduced still live on "local".
+        $disk = collect(array_unique([(string) config('dtc.uploads_disk', 'local'), 'local']))
+            ->first(fn (string $name) => Storage::disk($name)->exists($path));
+        abort_unless($disk !== null, 404);
+
+        $mimeType = Storage::disk($disk)->mimeType($path);
         abort_unless(in_array($mimeType, ['application/pdf', 'image/jpeg', 'image/png'], true), 404);
 
-        return response()->file(Storage::disk('local')->path($path), [
+        return Storage::disk($disk)->response($path, null, [
             'Content-Type' => $mimeType,
             'X-Content-Type-Options' => 'nosniff',
         ]);

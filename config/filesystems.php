@@ -32,7 +32,9 @@ return [
 
         'local' => [
             'driver' => 'local',
-            'root' => storage_path('app'),
+            // Point FILESYSTEM_LOCAL_ROOT outside the deploy directory on hosts that replace it on every
+            // release (e.g. Azure App Service zip deploy) so promo invoices survive deployments.
+            'root' => env('FILESYSTEM_LOCAL_ROOT', storage_path('app')),
             'throw' => false,
         ],
 
@@ -53,6 +55,14 @@ return [
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'throw' => false,
+        ],
+
+        // Azure Blob Storage container (private). Used as DTC_UPLOADS_DISK in production.
+        'azure' => [
+            'driver' => 'azure-storage-blob',
+            'connection_string' => env('AZURE_STORAGE_CONNECTION_STRING'),
+            'container' => env('AZURE_STORAGE_CONTAINER', 'dtc-uploads'),
             'throw' => false,
         ],
 

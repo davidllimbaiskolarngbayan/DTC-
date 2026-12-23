@@ -66,9 +66,11 @@ class ClaimWorkflowEnhancementsTest extends TestCase
     public function test_registration_sends_confirmation_without_requiring_email_verification(): void
     {
         Mail::fake();
+        Storage::fake('local');
 
         $this->withHeaders(['X-DTC-Key' => 'test-key', 'Accept' => 'application/json'])
-            ->postJson('/api/register', [
+            ->post('/api/register', [
+                'invoice' => UploadedFile::fake()->create('invoice.pdf', 100, 'application/pdf'),
                 'first_name' => 'Ada',
                 'last_name' => 'Lovelace',
                 'email' => 'ada@example.com',

@@ -18,7 +18,7 @@ class Dtc extends Model
         'firstname', 'lastname', 'email', 'contact_no', 'vehicle_reg_id',
         'brand', 'model', 'tyre', 'tyre_size', 'rim_size', 'quantity', 'date_of_purchase',
         'state', 'store_name', 'dtc_card_no', 'is_dtc', 'tnc_agree', 'subscribe',
-        'online', 'mileage', 'batch',
+        'online', 'mileage', 'batch', 'invoice_path',
     ];
 
     protected $casts = [
@@ -110,6 +110,16 @@ class Dtc extends Model
     public function promos(): HasMany
     {
         return $this->hasMany(DtcPromo::class, 'user_id');
+    }
+
+    public function hasInvoice(): bool
+    {
+        return (string) $this->invoice_path !== '';
+    }
+
+    public function invoiceIsImage(): bool
+    {
+        return in_array(strtolower(pathinfo((string) $this->invoice_path, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png'], true);
     }
 
     public function maskedVehicleRegId(): string

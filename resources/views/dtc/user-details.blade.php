@@ -37,6 +37,23 @@
                 <tr><td>State</td><td>{{ $user->state }}</td></tr>
                 <tr><td>DTC Code</td><td>{{ $user->dtc_card_no }}</td></tr>
                 <tr><td>Subscribe</td><td>{{ $user->subscribe ? 'Yes' : 'No' }}</td></tr>
+                <tr>
+                    <td>Invoice</td>
+                    <td>
+                        @if ($user->hasInvoice())
+                            <button
+                                type="button"
+                                class="btn btn-action dtc-invoice-button"
+                                data-toggle="modal"
+                                data-target="#dtcInvoiceModal"
+                                data-invoice-url="{{ route('dtc.invoice', $user) }}"
+                                data-invoice-kind="{{ $user->invoiceIsImage() ? 'image' : 'pdf' }}"
+                            >View Invoice</button>
+                        @else
+                            <span class="text-muted">Not uploaded</span>
+                        @endif
+                    </td>
+                </tr>
             </table>
         </div>
     </div>
@@ -55,20 +72,6 @@
                     @endif
                     @if ($terms = $user->promos->firstWhere('promo_key', 'terms'))
                         <tr><td>Terms</td><td>{{ $terms->promo_value }}</td></tr>
-                    @endif
-                    @if ($invoice = $user->promos->firstWhere('promo_key', 'invoice'))
-                        <tr>
-                            <td>Invoice</td>
-                            <td>
-                                <button
-                                    type="button"
-                                    class="btn btn-action dtc-promo-invoice-button"
-                                    data-toggle="modal"
-                                    data-target="#dtcPromoInvoiceModal"
-                                    data-invoice-url="{{ route('dtc.promo-invoice', $user) }}"
-                                >View Invoice</button>
-                            </td>
-                        </tr>
                     @endif
                 </tbody>
             </table>
@@ -114,16 +117,17 @@
     <br><br>
 </div>
 
-@if ($user->promos->firstWhere('promo_key', 'invoice'))
-    <div class="modal fade dtc-promo-invoice-modal" id="dtcPromoInvoiceModal" tabindex="-1" role="dialog" aria-labelledby="dtcPromoInvoiceTitle">
+@if ($user->hasInvoice())
+    <div class="modal fade dtc-invoice-modal" id="dtcInvoiceModal" data-kind="pdf" tabindex="-1" role="dialog" aria-labelledby="dtcInvoiceTitle">
         <div class="modal-dialog modal-lg" role="document">
             <div class="modal-content">
                 <div class="modal-header">
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                    <h4 class="modal-title" id="dtcPromoInvoiceTitle">Promotion invoice</h4>
+                    <h4 class="modal-title" id="dtcInvoiceTitle">Sales invoice</h4>
                 </div>
                 <div class="modal-body">
-                    <iframe id="dtcPromoInvoiceFrame" title="Promotion invoice preview" src="about:blank"></iframe>
+                    <img id="dtcInvoiceImage" alt="Invoice preview" src="" hidden>
+                    <iframe id="dtcInvoiceFrame" title="Invoice preview" src="about:blank" hidden></iframe>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-action" data-dismiss="modal">Close</button>
@@ -196,14 +200,53 @@
         color: #101c2d;
         font-weight: 500;
     }
-    .dtc-promo-invoice-modal .modal-body {
+    /* The dialog hugs its content: large invoices scale down to the viewport, small ones stay at
+       their natural size instead of floating in a fixed-height frame. */
+    .dtc-invoice-modal {
+        text-align: center;
+    }
+    .dtc-invoice-modal:before {
+        content: '';
+        display: inline-block;
+        height: 100%;
+        vertical-align: middle;
+        margin-right: -4px;
+    }
+    .dtc-invoice-modal .modal-dialog {
+        display: inline-block;
+        width: auto;
+        min-width: 320px;
+        max-width: calc(100vw - 40px);
+        margin: 20px 0;
+        text-align: left;
+        vertical-align: middle;
+    }
+    .dtc-invoice-modal[data-kind="pdf"] .modal-dialog {
+        width: calc(100vw - 40px);
+        max-width: 1100px;
+    }
+    .dtc-invoice-modal .modal-body {
         padding: 0;
         background: #f2f4f7;
+        text-align: center;
+        line-height: 0;
     }
-    .dtc-promo-invoice-modal iframe {
+    .dtc-invoice-modal img[hidden],
+    .dtc-invoice-modal iframe[hidden] {
+        display: none !important;
+    }
+    .dtc-invoice-modal img {
+        display: inline-block;
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: calc(100vh - 170px);
+        background: #fff;
+    }
+    .dtc-invoice-modal iframe {
         display: block;
         width: 100%;
-        height: 75vh;
+        height: calc(100vh - 170px);
         max-height: 850px;
         border: 0;
         background: #fff;
@@ -212,11 +255,19 @@
         .dtc-promo-details-table > tbody > tr > td:first-child {
             width: 36%;
         }
-        .dtc-promo-invoice-modal .modal-dialog {
-            margin: 10px;
+        .dtc-invoice-modal .modal-dialog {
+            margin: 10px 0;
+            max-width: calc(100vw - 20px);
         }
-        .dtc-promo-invoice-modal iframe {
-            height: 70vh;
+        .dtc-invoice-modal[data-kind="pdf"] .modal-dialog {
+            width: calc(100vw - 20px);
+        }
+        .dtc-invoice-modal img,
+        .dtc-invoice-modal iframe {
+            max-height: calc(100vh - 140px);
+        }
+        .dtc-invoice-modal iframe {
+            height: calc(100vh - 140px);
         }
     }
 </style>
@@ -224,13 +275,24 @@
 
 @push('scripts')
 <script>
-    $('#dtcPromoInvoiceModal')
+    $('#dtcInvoiceModal')
         .on('show.bs.modal', function (event) {
-            var url = $(event.relatedTarget).data('invoice-url');
-            $('#dtcPromoInvoiceFrame').attr('src', url);
+            var button = $(event.relatedTarget);
+            var url = button.data('invoice-url');
+            var kind = button.data('invoice-kind') === 'image' ? 'image' : 'pdf';
+
+            $(this).attr('data-kind', kind);
+            if (kind === 'image') {
+                $('#dtcInvoiceFrame').prop('hidden', true).attr('src', 'about:blank');
+                $('#dtcInvoiceImage').prop('hidden', false).attr('src', url);
+            } else {
+                $('#dtcInvoiceImage').prop('hidden', true).attr('src', '');
+                $('#dtcInvoiceFrame').prop('hidden', false).attr('src', url);
+            }
         })
         .on('hidden.bs.modal', function () {
-            $('#dtcPromoInvoiceFrame').attr('src', 'about:blank');
+            $('#dtcInvoiceFrame').attr('src', 'about:blank');
+            $('#dtcInvoiceImage').attr('src', '');
         });
 </script>
 @endpush

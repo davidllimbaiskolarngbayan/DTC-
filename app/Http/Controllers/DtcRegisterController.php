@@ -99,10 +99,23 @@ class DtcRegisterController extends Controller
         }
 
         $invoicePath = null;
+        $uploadsDisk = (string) config('dtc.uploads_disk', 'local');
         try {
-            $record = DB::transaction(function () use ($request, $user, $validated, &$invoicePath) {
+            $record = DB::transaction(function () use ($request, $user, $validated, $uploadsDisk, &$invoicePath) {
                 $record = (new Dtc)->createUser($user);
                 DtcCode::where('code', $record->dtc_card_no)->update(['is_use' => true]);
+
+                // Every registration carries its sales invoice; it is kept on the private uploads disk,
+                // named after the plate number and DTC Code so it is recognisable in storage.
+                $invoice = $request->file('invoice');
+                $invoiceName = Dtc::normalizeVehicleRegId($record->vehicle_reg_id).'-'.$record->dtc_card_no
+                    .'.'.($invoice->extension() ?: strtolower($invoice->getClientOriginalExtension()));
+                $invoicePath = $invoice->storeAs('private/dtc-invoices/'.$record->id, $invoiceName, $uploadsDisk);
+                if (! $invoicePath) {
+                    throw new \RuntimeException('Unable to save the registration invoice.');
+                }
+                $record->invoice_path = $invoicePath;
+                $record->save();
 
                 if ($request->boolean('validpromo')) {
                     $promo = $validated['promo'];
@@ -112,13 +125,6 @@ class DtcRegisterController extends Controller
                         'confirm' => $promo['confirm'],
                         'terms' => $promo['terms'],
                     ];
-
-                    $invoice = $request->file('invoice');
-                    $invoicePath = $invoice->store('private/dtc-promos/'.$record->id, 'local');
-                    if (! $invoicePath) {
-                        throw new \RuntimeException('Unable to save the promotion invoice.');
-                    }
-                    $promoData['invoice'] = $invoicePath;
 
                     foreach ($promoData as $key => $value) {
                         $record->promos()->create([
@@ -131,8 +137,8 @@ class DtcRegisterController extends Controller
                 return $record;
             });
         } catch (Throwable $exception) {
-            if ($invoicePath && ! Storage::disk('local')->delete($invoicePath)) {
-                Log::error('Promo invoice could not be removed after registration failure', [
+            if ($invoicePath && ! Storage::disk($uploadsDisk)->delete($invoicePath)) {
+                Log::error('Registration invoice could not be removed after registration failure', [
                     'path' => $invoicePath,
                 ]);
             }
@@ -513,12 +519,14 @@ class DtcRegisterController extends Controller
 
     private function storeAttachments(Claim $claim, array $files): void
     {
+        $disk = (string) config('dtc.uploads_disk', 'local');
+
         foreach ($files as $file) {
             $extension = strtolower($file->getClientOriginalExtension());
             $path = $file->storeAs(
                 'private/claims/'.$claim->id,
                 Str::uuid().'.'.$extension,
-                'local'
+                $disk
             );
             if (! $path) {
                 throw new \RuntimeException('Unable to save the claim attachment.');
@@ -526,14 +534,14 @@ class DtcRegisterController extends Controller
 
             try {
                 $claim->attachments()->create([
-                    'disk' => 'local',
+                    'disk' => $disk,
                     'path' => $path,
                     'original_name' => basename($file->getClientOriginalName()),
                     'mime_type' => $file->getMimeType(),
                     'size' => $file->getSize(),
                 ]);
             } catch (Throwable $exception) {
-                Storage::disk('local')->delete($path);
+                Storage::disk($disk)->delete($path);
                 throw $exception;
             }
         }
